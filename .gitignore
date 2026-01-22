@@ -1,0 +1,27 @@
+# Ignore data files and folders
+backend/data/
+*.pt
+*.h5
+*.pkl
+*.csv
+*.xlsx
+*.log
+*.tmp
+*.db
+# Ignore Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+# Ignore environment and dependency folders
+venv/
+.env/
+__pycache__/
+# Ignore OS generated files
+.DS_Store
+Thumbs.db
+# Ignore node_modules and build outputs
+frontend/node_modules/
+# Ignore other non-essential files
+*.bak
+*.swp
+*.swo
+# Ignore VS Code settings
+.vscode/
