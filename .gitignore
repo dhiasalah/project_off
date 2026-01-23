@@ -3,7 +3,6 @@ backend/data/
 backend/raw_data/
 *.pt
 *.h5
-*.pkl
 *.csv
 *.xlsx
 *.log
