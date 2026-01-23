@@ -4,6 +4,7 @@ backend/raw_data/
 *.pt
 *.h5
 *.csv
+*.pkl
 *.xlsx
 *.log
 *.tmp
