@@ -1,5 +1,6 @@
 # Ignore data files and folders
 backend/data/
+backend/raw_data/
 *.pt
 *.h5
 *.pkl
@@ -19,6 +20,8 @@ __pycache__/
 Thumbs.db
 # Ignore node_modules and build outputs
 frontend/node_modules/
+# Ignore frontend build
+frontend/.next/
 # Ignore other non-essential files
 *.bak
 *.swp

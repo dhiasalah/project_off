@@ -112,6 +112,8 @@ def recognize_faces():
         image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
         
         # Step 1: YOLO Person Detection
+        results = []
+
         yolo_results = yolo_model(image_rgb, classes=[0])  # class 0 = person
         boxes = yolo_results[0].boxes.xyxy.detach().cpu().numpy()
         confidences = yolo_results[0].boxes.conf.detach().cpu().numpy()
@@ -120,102 +122,100 @@ def recognize_faces():
         for i, (box, conf) in enumerate(zip(boxes, confidences)):
             x1, y1, x2, y2 = map(int, box)
             cropped_person = image_rgb[y1:y2, x1:x2]
-            persons_detected.append({
-                "person_id": i,
-                "bbox": {"x1": x1, "y1": y1, "x2": x2, "y2": y2},
-                "confidence": float(conf),
-                "image": encode_image_to_base64(cv2.cvtColor(cropped_person, cv2.COLOR_RGB2BGR))
-            })
-        
-        # Step 2: Face Extraction and Recognition for each person
-        results = []
-        
-        for person in persons_detected:
-            # Decode person image
-            person_img_bytes = base64.b64decode(person["image"])
-            person_img = Image.open(io.BytesIO(person_img_bytes))
-            person_img_array = cv2.cvtColor(np.array(person_img), cv2.COLOR_RGB2BGR)
-            
-            try:
-                # Extract faces from the person crop
-                extracted_faces = DeepFace.extract_faces(
-                    person_img_array,
-                    detector_backend=detector_backend,
-                    enforce_detection=False
-                )
-                
-                face_results = []
-                
-                for face_info in extracted_faces:
-                    if face_info.get('confidence', 0) > 0.5:
-                        facial_area = face_info['facial_area']
-                        x, y, w, h = facial_area['x'], facial_area['y'], facial_area['w'], facial_area['h']
-                        
-                        # Get the face crop
-                        face_crop = person_img_array[y:y+h, x:x+w]
-                        
-                        if face_crop.size == 0:
-                            continue
-                        
-                        # Face recognition using selected backend
-                        recognition_result = {
-                            "facial_area": facial_area,
-                            "face_confidence": float(face_info.get('confidence', 0)),
-                            "face_image": encode_image_to_base64(face_crop),
-                            "recognition": None
+
+            # extract faces from the cropped person image
+            extracted_face = DeepFace.extract_faces(
+                cropped_person,
+                detector_backend=detector_backend,
+                enforce_detection=False,
+            )
+
+            if not extracted_face:
+                persons_detected.append({
+                    "person_id": i,
+                    "bbox": {"x1": x1, "y1": y1, "x2": x2, "y2": y2},
+                    "confidence": float(conf),
+                    "image": cv2.cvtColor(cropped_person, cv2.COLOR_RGB2BGR),
+                })
+                continue
+
+            max_confidence_face = (
+                max(extracted_face, key=lambda f: f.get("confidence", 0.0))
+                if isinstance(extracted_face, list)
+                else extracted_face
+            )
+
+            print(f"Max confidence face: {max_confidence_face.get('confidence')}")
+
+            img_with_boxes = cropped_person.copy()
+
+            facial_area = max_confidence_face.get("facial_area", {})
+            x, y, w, h = (
+                int(facial_area.get("x", 0)),
+                int(facial_area.get("y", 0)),
+                int(facial_area.get("w", 0)),
+                int(facial_area.get("h", 0)),
+            )
+
+            img_h, img_w = cropped_person.shape[:2]
+            x = max(0, min(x, img_w - 1))
+            y = max(0, min(y, img_h - 1))
+            w = max(0, min(w, img_w - x))
+            h = max(0, min(h, img_h - y))
+
+            face = cropped_person[y : y + h, x : x + w]
+            cv2.rectangle(img_with_boxes, (x, y), (x + w, y + h), (0, 255, 0), 2)
+
+            find_results = DeepFace.find(
+                face,
+                db_path=db_path,
+                model_name=recognition_backend,
+                enforce_detection=False,
+            )
+
+            match = None
+            if find_results and isinstance(find_results, list) and len(find_results) > 0:
+                df = find_results[0]
+                try:
+                    if not df.empty:
+                        identity_path = df["identity"].iloc[0]
+                        identity_path = os.path.normpath(identity_path)
+                        match_name = os.path.basename(os.path.dirname(identity_path))
+                        match_name = match_name.replace("pins_", "")
+                        confidence = df["confidence"].iloc[0] if "confidence" in df.columns else None
+                        match = {"name": match_name, "distance": float(confidence) if confidence is not None else None}
+                except Exception:
+                    match = None
+
+            result_name = match.get("name") if match else None
+            result_conf = match.get("distance") if match else None
+
+            results.append(
+                {
+                    "person_id": i,
+                    "person_bbox": {"x1": x1, "y1": y1, "x2": x2, "y2": y2},
+                    "person_confidence": float(conf),
+                    "person_image": encode_image_to_base64(cv2.cvtColor(img_with_boxes, cv2.COLOR_RGB2BGR)),
+                    "faces": [
+                        {
+                            "face_image": encode_image_to_base64(cv2.cvtColor(face, cv2.COLOR_RGB2BGR)),
+                            "recognition": match,
                         }
-                        
-                        # Try to match face against database if it exists
-                        if os.path.exists(db_path):
-                            try:
-                                match_results = DeepFace.find(
-                                    face_crop,
-                                    db_path=db_path,
-                                    model_name=recognition_backend,
-                                    detector_backend=detector_backend,
-                                    enforce_detection=False,
-                                    silent=True
-                                )
-                                
-                                if len(match_results) > 0 and len(match_results[0]) > 0:
-                                    best_match = match_results[0].iloc[0]
-                                    identity = best_match.get("identity", "Unknown")
-                                    name = identity.split('/')[-2].replace("pins_", "") if "/" in identity else "Unknown"
-                                    
-                                    recognition_result["recognition"] = {
-                                        "name": name,
-                                        "identity": identity,
-                                        "distance": float(best_match.get("distance", 0)),
-                                        "model_used": recognition_backend
-                                    }
-                            except Exception as e:
-                                recognition_result["recognition_error"] = str(e)
-                        else:
-                            recognition_result["recognition"] = {
-                                "name": "No database",
-                                "message": f"Database path '{db_path}' not found"
-                            }
-                        
-                        face_results.append(recognition_result)
-                
-                results.append({
-                    "person_id": person["person_id"],
-                    "person_bbox": person["bbox"],
-                    "person_confidence": person["confidence"],
-                    "person_image": person["image"],
-                    "faces": face_results
-                })
-                
-            except Exception as e:
-                results.append({
-                    "person_id": person["person_id"],
-                    "person_bbox": person["bbox"],
-                    "person_confidence": person["confidence"],
-                    "person_image": person["image"],
-                    "faces": [],
-                    "error": str(e)
-                })
-        
+                    ],
+                    "name": result_name,
+                    "face_confidence": float(result_conf) if result_conf is not None else None,
+                }
+            )
+
+            persons_detected.append(
+                {
+                    "person_id": i,
+                    "bbox": {"x1": x1, "y1": y1, "x2": x2, "y2": y2},
+                    "confidence": float(conf),
+                    "image": cv2.cvtColor(cropped_person, cv2.COLOR_RGB2BGR),
+                }
+            )
+            
         # Create annotated image
         annotated_image = image_rgb.copy()
         for person in persons_detected:
