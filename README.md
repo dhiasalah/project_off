@@ -2,6 +2,9 @@
 
 A full-stack face recognition application using **YOLO** for person detection and **DeepFace** for face recognition, with a **Next.js** frontend and **Flask** backend.
 
+## Demo
+![til](./demo.gif)
+
 ## Architecture
 
 ```
