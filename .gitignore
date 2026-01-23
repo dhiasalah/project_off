@@ -28,3 +28,4 @@ frontend/.next/
 *.swo
 # Ignore VS Code settings
 .vscode/
+backend/deepface_cache/
