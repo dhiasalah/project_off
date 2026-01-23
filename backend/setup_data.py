@@ -6,6 +6,56 @@ Downloads the Pins Face Recognition dataset from Kaggle and sets up the data fol
 import os
 import shutil
 
+
+def find_deepface_cache(start_dir: str) -> str | None:
+    """Search for a folder named 'deepface_cache' under start_dir (recursively).
+    Returns the absolute path to the first match or None if not found.
+    """
+    for root, dirs, files in os.walk(start_dir):
+        for d in dirs:
+            if d == 'deepface_cache':
+                return os.path.join(root, d)
+    return None
+
+
+def copy_deepface_cache_to_test(cache_path: str, test_dir: str) -> int:
+    """Copy the contents of cache_path into test_dir.
+    Returns the number of files copied.
+    """
+    copied = 0
+    for entry in os.listdir(cache_path):
+        src_path = os.path.join(cache_path, entry)
+        dst_path = os.path.join(test_dir, entry)
+
+        try:
+            if os.path.isdir(src_path):
+                # merge directories: copy contents of the directory into dst_path
+                if not os.path.exists(dst_path):
+                    shutil.copytree(src_path, dst_path)
+                    # count files copied
+                    for _root, _dirs, files in os.walk(dst_path):
+                        copied += len(files)
+                else:
+                    # dst exists: copy individual files
+                    for root, _dirs, files in os.walk(src_path):
+                        rel = os.path.relpath(root, src_path)
+                        target_root = os.path.join(dst_path, rel) if rel != '.' else dst_path
+                        os.makedirs(target_root, exist_ok=True)
+                        for f in files:
+                            sfile = os.path.join(root, f)
+                            dfile = os.path.join(target_root, f)
+                            shutil.copy2(sfile, dfile)
+                            copied += 1
+            else:
+                # single file -> copy into test_dir
+                os.makedirs(test_dir, exist_ok=True)
+                shutil.copy2(src_path, dst_path)
+                copied += 1
+        except Exception as e:
+            print(f"Error copying {src_path} -> {dst_path}: {e}")
+
+    return copied
+
 def setup_dataset():
     print("=" * 60)
     print("FACE RECOGNITION DATASET SETUP")
@@ -117,6 +167,17 @@ def setup_dataset():
         print("=" * 60)
         print(f"\nData directory: {data_dir}")
         print("You can now start the Flask backend with: python app.py")
+        # Attempt to find a deepface_cache folder in the repository and copy its contents to data/test
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+        cache_path = find_deepface_cache(repo_root)
+        test_dir = os.path.join(os.path.dirname(__file__), "data", "test")
+        if cache_path:
+            print(f"\nFound deepface_cache at: {cache_path}")
+            print(f"Copying deepface_cache contents into {test_dir}...")
+            copied_files = copy_deepface_cache_to_test(cache_path, test_dir)
+            print(f"✓ Copied {copied_files} files from deepface_cache into {test_dir}")
+        else:
+            print("\nNo deepface_cache folder found in the repository root. Skipping cache copy.")
         return True
     else:
         print(f"\n✗ Could not find dataset folder at {dataset_folder}")
