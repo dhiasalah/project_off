@@ -35,7 +35,7 @@ def setup_dataset():
         return False
     
     # Create data directories
-    data_dir = os.path.join(os.path.dirname(__file__), "data", "test")
+    data_dir = os.path.join(os.path.dirname(__file__), "raw_data")
     os.makedirs(data_dir, exist_ok=True)
     
     # Find the dataset folder
@@ -53,7 +53,7 @@ def setup_dataset():
         celeb_folders = [f for f in os.listdir(dataset_folder) if os.path.isdir(os.path.join(dataset_folder, f))]
         print(f"Found {len(celeb_folders)} celebrity folders")
         
-        # Copy folders to data/test
+        # Copy folders to raw_data
         copied = 0
         for folder in celeb_folders:
             src = os.path.join(dataset_folder, folder)
@@ -80,6 +80,37 @@ def setup_dataset():
                 images = len([f for f in os.listdir(folder_path) if f.lower().endswith(('.jpg', '.jpeg', '.png'))])
                 total_images += images
         
+        RAW_DIR = "./raw_data"
+        TRAIN_DIR = "./data/train"
+        TEST_DIR = "./data/test"
+        SPLIT_RATIO = 0.8
+        
+        if(not(os.path.exists(TRAIN_DIR))):
+            data_dir = os.path.join(os.path.dirname(__file__), "data", "train")
+            os.makedirs(data_dir, exist_ok=True)
+        
+        if(not(os.path.exists(TEST_DIR))):
+            data_dir = os.path.join(os.path.dirname(__file__), "data", "test")
+            os.makedirs(data_dir, exist_ok=True)
+
+        for person in os.listdir(RAW_DIR):
+            person_path = os.path.join(RAW_DIR, person)
+            images = os.listdir(person_path)
+            
+            split_idx = int(len(images) * SPLIT_RATIO)
+
+            train_images = images[:split_idx]
+            test_images = images[split_idx:]
+
+            os.makedirs(os.path.join(TRAIN_DIR, person), exist_ok=True)
+            os.makedirs(os.path.join(TEST_DIR, person), exist_ok=True)
+
+            for img in train_images:
+                shutil.copy(os.path.join(person_path, img), os.path.join(TRAIN_DIR, person, img))
+
+            for img in test_images:
+                shutil.copy(os.path.join(person_path, img), os.path.join(TEST_DIR, person, img))
+
         print(f"✓ Total images: {total_images}")
         print("\n" + "=" * 60)
         print("SETUP COMPLETE!")
