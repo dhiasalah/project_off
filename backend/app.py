@@ -27,24 +27,15 @@ AVAILABLE_BACKENDS = [
     "Facenet512",
     "OpenFace",
     "DeepFace",
-    "DeepID",
-    "ArcFace",
-    "Dlib",
-    "SFace",
-    "GhostFaceNet"
+    "ArcFace"
 ]
 
 # Available detector backends
 DETECTOR_BACKENDS = [
     "opencv",
-    "ssd",
-    "dlib",
-    "mtcnn",
     "retinaface",
     "mediapipe",
-    "yolov8",
-    "yunet",
-    "fastmtcnn"
+    "yolov11n"
 ]
 
 
@@ -170,6 +161,7 @@ def recognize_faces():
                 face,
                 db_path=db_path,
                 model_name=recognition_backend,
+                detector_backend=detector_backend,
                 enforce_detection=False,
             )
 
